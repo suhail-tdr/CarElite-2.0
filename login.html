@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CarElite Login</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css">
+  <style>
+    :root {
+      --white-color: var(--paper);
+      --black-color: var(--ink);
+      --body-font:   "Manrope", sans-serif;
+      --h1-font-size: 1.75rem;
+      --normal-font-size: 1rem;
+      --small-font-size: .813rem;
+       --font-medium: 500; 
+       }
+
+       *{
+        box-sizing: border-box;
+        padding: 0;
+        margin: 0;
+       }
+
+       body,
+       input,
+       button {
+        font-size:  var(--normal-font-size);
+        font-family:  var(--body-font);
+       }
+
+       body {
+        color:  var(--white-color);
+       }
+
+       input,
+       button {
+        border: none;
+        outline: none;
+       }
+
+       a {
+        text-decoration: none;
+       }
+         img {
+          max-width: 100%;
+          height: auto;
+         }
+
+         .login {
+          position: relative;
+          height: 100vh;
+          display: grid;
+          align-items: center;
+         }
+
+         .login__img {
+          position: absolute;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center;
+         }
+         .login__form {
+          position: relative;
+          background-color: hsla(30, 20%, 8%, 0.55);
+          border: 1px solid var(--brass);
+          margin-inline: 1.5rem;
+          padding: 2.5rem 1.5rem;
+          border-radius: 4px;
+          backdrop-filter: blur(10px);
+          box-shadow: 0 30px 80px rgba(0,0,0,.5);
+         }
+
+         .login__title {
+          text-align: center;
+          font-family: var(--f-display);
+          font-style: italic;
+          font-weight: 600;
+          font-size: var(--h1-font-size);
+          margin-bottom: 2rem;
+         }
+         .login__content, .login__box {
+          display: grid;
+         }
+
+         .login__content {
+          row-gap: 1.75rem;
+          margin-bottom: 1.5rem;
+         }
+
+         .login__box {
+          grid-template-columns: max-content 1fr;
+          align-items: center;
+          column-gap: 0.75rem;
+          border-bottom: 1px solid var(--line);
+          transition: border-color .3s var(--ease);
+         }
+         .login__box:focus-within { border-bottom-color: var(--brass); }
+         .login__icon, .login__eye {
+          font-size: 1.25rem;
+          color: var(--brass);
+         }
+         .login__input {
+          width: 100%;
+          padding-block: 0.8rem;
+          background: none;
+          color:  var(--white-color);
+          position: relative;
+          z-index: 1;
+         }
+         .login__box-input {
+          position: relative;
+         }
+       
+         .login__label {
+          position: absolute;
+          left: 0;
+          top: 13px;
+          font-weight: var(--font-medium);
+          color: var(--paper-dim);
+          transition: top 0.3s, font-size 0.3s, color .3s;
+         }
+         .login__eye {
+          position: absolute;
+          right: 0;
+          top: 18px;
+          z-index: 10;
+          cursor: pointer;
+         }
+         .login__box:nth-child(2) input {
+          padding-right: 1.8rem;
+         }
+
+         .login__check, .login__check-group {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+         }
+         .login__check {
+          margin-bottom: 1.5rem;
+         }
+          .login__check-label, .login__forgot, .login__register {
+            font-size: var(--small-font-size);
+          }
+          .login__check-group {
+            column-gap: 0.5rem;
+          }
+          .login__check-input {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--brass);
+          }
+          .login__forgot {
+            color: var(--paper-dim);
+            }
+            .login__forgot:hover {
+              color: var(--brass);
+              text-decoration: underline;
+            }
+            .login__button {
+              width: 100%;
+              padding: 1rem;
+              border-radius: 4px;
+              background-color: var(--brass);
+              color: var(--ink);
+              border: 1px solid var(--brass);
+              font-family: var(--f-mono);
+              letter-spacing: .08em;
+              text-transform: uppercase;
+              font-weight: 600;
+              cursor: pointer;
+              margin-bottom: 2rem;
+              transition: background-color .3s var(--ease), transform .2s var(--ease);
+            }
+            .login__button:hover { background-color: var(--brass-bright); transform: translateY(-2px); }
+            .login__register  {
+                text-align: center ;
+                color: var(--paper-dim);
+            }
+
+            .login__register a {
+              color: var(--brass);
+              font-weight: var(--font-medium);
+            }
+            .login__register a:hover {
+              text-decoration: underline;
+
+            }
+
+            .login__input:focus + .login__label,
+            .login__input:not(:placeholder-shown) + .login__label {
+               top: -12px;
+                font-size: var(--small-font-size);
+                color: var(--brass);
+                 }
+
+            /* for medium devices */
+            @media screen and (min-width: 576px) {
+              .login {
+                justify-content: center;
+              }
+              .login__form {
+                width: 432px;
+                padding: 4rem 3rem 3.5rem;
+                border-radius: 6px;
+              }
+              .login__title {
+                font-size: 2rem;
+              }
+            }
+  </style>
+</head>
+<body>
+    <div class="login">
+        <img src="https://wallpapercat.com/w/full/5/6/7/5818283-1920x1190-desktop-hd-cool-car-wallpaper-image.jpg" alt="login image" class="login__img">
+
+        <h1 class="login__title">Login</h1>
+        <form action="login_action.php" class="login__form" method="post">
+
+            <div class="login__content">
+                <div class="login__box">
+                    <i class="ri-user-line login__icon"></i>
+                    <div class="login__box-input">
+                        
+                        <input type="text" required class="login__input" id="username" name="username" placeholder="">
+                        <label for="username" class="login__label">Username</label>
+                    </div>
+                </div>
+
+                <div class="login__box">
+                    <i class="ri-lock-2-line login__icon"></i>
+                    <div class="login__box-input">
+                        
+                        <input type="password" required class="login__input" id="password" name="password" placeholder="">
+                        <label for="password" class="login__label">Password</label>
+                        <i class="ri-eye-off-line login__eye"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="login__check">
+                <div class="login__check-group">
+                    <input type="checkbox" class="login__check-input" id="remember">
+                    <label for="remember" class="login__check-label">Remember me</label>
+                </div>
+                <a href="#" class="login__forgot">Forgot Password?</a>
+            </div>
+
+            <button type="submit" class="login__button">Login</button>
+
+            <p class="login__register">
+                Don't have an account? <a href="register.html">Register</a>
+            </p>
+        </form>
+    </div>
+    <script src="js/main.js" defer></script>
+</body>
+</html>
