@@ -83,7 +83,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const viewLabels = ["Front view", "Back view", "Side view", "Interior view"];
   const gallery = car.gallery && car.gallery.length ? car.gallery : [car.image];
   const mainImage = gallery[0];
-  const thumbPositions = ["left center", "center center", "right center", "center top"];
+  const thumbPositions = ["center center", "center center", "center center", "center center"];
   const thumbs = gallery.slice(0, 4).map((src, index) => ({
     src,
     label: viewLabels[index],
