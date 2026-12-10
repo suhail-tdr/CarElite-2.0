@@ -95,10 +95,11 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ---- Gauge stat: prefer horsepower, matching the site's existing gauge design ----
-  let gaugeNum = "—", gaugeUnit = "Horsepower", gaugePct = 15;
+  let gaugeNum = "—", gaugeUnit = "Horsepower", gaugePct = 15, gaugeTargetHp = null;
   if (resolvedSpec.horsepower) {
     const hpNum = parseInt(String(resolvedSpec.horsepower).replace(/,/g, ""), 10);
     if (!isNaN(hpNum)) {
+      gaugeTargetHp = hpNum;
       gaugeNum = hpNum.toLocaleString();
       gaugePct = Math.max(8, Math.min(100, Math.round(hpNum / 1600 * 100)));
     }
@@ -184,7 +185,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <p class="subtitle">${car.description || ""}</p>
       ${yearPriceHtml}
 
-      <div class="gauge-row">
+      <div class="gauge-row" role="button" tabindex="0" aria-label="Replay the ${car.name} performance gauge animation">
         <div class="gauge" style="--pct:${gaugePct}">
           <svg viewBox="0 0 148 148">
             <defs>
@@ -214,6 +215,122 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const mainImageEl = showcase.querySelector(".main-image");
   const thumbnails = showcase.querySelectorAll(".gallery-thumb");
+  const gaugeRow = showcase.querySelector(".gauge-row");
+  const gaugeEl = gaugeRow.querySelector(".gauge");
+  const gaugeFill = gaugeRow.querySelector("circle.fill");
+  const gaugeNumEl = gaugeRow.querySelector(".gauge-value .num");
+  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let countFrame = 0;
+  let cleanupTimer = 0;
+
+  const sampleCubicBezier = (x1, y1, x2, y2, x) => {
+    const cx = 3 * x1;
+    const bx = 3 * (x2 - x1) - cx;
+    const ax = 1 - cx - bx;
+    const cy = 3 * y1;
+    const by = 3 * (y2 - y1) - cy;
+    const ay = 1 - cy - by;
+    let t = x;
+    for (let i = 0; i < 6; i++) {
+      const xt = ((ax * t + bx) * t + cx) * t - x;
+      if (Math.abs(xt) < 1e-4) break;
+      const dxt = (3 * ax * t + 2 * bx) * t + cx;
+      if (Math.abs(dxt) < 1e-5) break;
+      t = Math.min(1, Math.max(0, t - xt / dxt));
+    }
+    return ((ay * t + by) * t + cy) * t;
+  };
+
+  const GAUGE_CIRCUMFERENCE = 402;
+  const gaugeTargetOffset = GAUGE_CIRCUMFERENCE - (GAUGE_CIRCUMFERENCE * gaugePct) / 100;
+
+  const animateGaugeSweep = (durationMs) => {
+    cancelAnimationFrame(countFrame);
+    if (reducedMotionQuery.matches) {
+      gaugeFill.style.strokeDashoffset = "";
+      gaugeNumEl.textContent = gaugeNum;
+      return;
+    }
+    const peakHp = gaugeTargetHp !== null ? Math.max(1600, gaugeTargetHp) : null;
+    const startTime = performance.now();
+    const step = (now) => {
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      let offset;
+      let currentHp;
+      if (progress < 0.44) {
+        const up = sampleCubicBezier(0.22, 0.61, 0.36, 1, progress / 0.44);
+        offset = GAUGE_CIRCUMFERENCE * (1 - up);
+        currentHp = peakHp !== null ? peakHp * up : null;
+      } else if (progress <= 0.52) {
+        offset = 0;
+        currentHp = peakHp;
+      } else {
+        const down = sampleCubicBezier(0.38, 0, 0.18, 1, (progress - 0.52) / 0.48);
+        offset = gaugeTargetOffset * down;
+        currentHp = peakHp !== null ? peakHp + (gaugeTargetHp - peakHp) * down : null;
+      }
+      gaugeFill.style.strokeDashoffset = `${offset.toFixed(2)}`;
+      if (currentHp !== null) {
+        gaugeNumEl.textContent = Math.round(currentHp).toLocaleString();
+      }
+      if (progress < 1) {
+        countFrame = requestAnimationFrame(step);
+      } else {
+        gaugeFill.style.strokeDashoffset = "";
+        void gaugeFill.getBoundingClientRect();
+        gaugeNumEl.textContent = gaugeNum;
+        countFrame = 0;
+        clearTimeout(cleanupTimer);
+        gaugeRow.classList.remove("is-animating");
+      }
+    };
+    gaugeFill.style.strokeDashoffset = `${GAUGE_CIRCUMFERENCE}`;
+    if (gaugeTargetHp !== null) gaugeNumEl.textContent = "0";
+    countFrame = requestAnimationFrame(step);
+  };
+
+  const replayGaugeAnimation = () => {
+    cancelAnimationFrame(countFrame);
+    clearTimeout(cleanupTimer);
+    gaugeEl.classList.add("in-view");
+    if (reducedMotionQuery.matches) {
+      gaugeRow.classList.remove("is-animating");
+      gaugeFill.style.strokeDashoffset = "";
+      gaugeNumEl.textContent = gaugeNum;
+      return;
+    }
+    gaugeRow.classList.remove("is-animating");
+    void gaugeRow.offsetWidth;
+    gaugeRow.classList.add("is-animating");
+    animateGaugeSweep(1550);
+    cleanupTimer = setTimeout(() => {
+      gaugeFill.style.strokeDashoffset = "";
+      gaugeNumEl.textContent = gaugeNum;
+      gaugeRow.classList.remove("is-animating");
+    }, 1750);
+  };
+
+  gaugeRow.addEventListener("click", replayGaugeAnimation);
+  gaugeRow.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    replayGaugeAnimation();
+  });
+
+  if (reducedMotionQuery.matches || typeof IntersectionObserver === "undefined") {
+    gaugeEl.classList.add("in-view");
+  } else {
+    const gaugeObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          gaugeObserver.unobserve(gaugeRow);
+          replayGaugeAnimation();
+        }
+      });
+    }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
+    gaugeObserver.observe(gaugeRow);
+  }
+
   const markUnavailable = (image) => {
     image.classList.add("image-unavailable");
     image.alt = `${brand.name} ${car.name} image unavailable`;

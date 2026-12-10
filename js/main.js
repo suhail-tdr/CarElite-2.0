@@ -81,17 +81,31 @@ document.addEventListener("DOMContentLoaded", () => {
   if (nav && links && !document.querySelector(".nav-toggle")) {
     const btn = document.createElement("button");
     btn.className = "nav-toggle";
-    btn.setAttribute("aria-label", "Toggle menu");
+    btn.setAttribute("aria-label", "Open menu");
+    btn.setAttribute("aria-expanded", "false");
     btn.innerHTML = "<span></span><span></span><span></span>";
     nav.appendChild(btn);
     btn.addEventListener("click", () => {
-      btn.classList.toggle("open");
-      links.classList.toggle("open");
+      const isOpen = btn.getAttribute("aria-expanded") !== "true";
+      btn.classList.toggle("open", isOpen);
+      links.classList.toggle("open", isOpen);
+      btn.setAttribute("aria-expanded", String(isOpen));
+      btn.setAttribute("aria-label", isOpen ? "Close menu" : "Open menu");
     });
     links.querySelectorAll("a").forEach(a => a.addEventListener("click", () => {
       btn.classList.remove("open");
       links.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", "Open menu");
     }));
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || btn.getAttribute("aria-expanded") !== "true") return;
+      btn.classList.remove("open");
+      links.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", "Open menu");
+      btn.focus();
+    });
   }
 
   /* ---------- Highlight current nav link ---------- */
@@ -105,10 +119,24 @@ document.addEventListener("DOMContentLoaded", () => {
   const strip = document.createElement("div");
   strip.className = "rev-strip";
   document.body.appendChild(strip);
+  const header = document.querySelector("header");
+  let lastScrollY = document.documentElement.scrollTop;
   const onScroll = () => {
     const h = document.documentElement;
-    const pct = (h.scrollTop) / (h.scrollHeight - h.clientHeight) * 100;
+    const scrollY = h.scrollTop;
+    const pct = scrollY / (h.scrollHeight - h.clientHeight) * 100;
     strip.style.width = (isFinite(pct) ? pct : 0) + "%";
+
+    if (header) {
+      const direction = scrollY - lastScrollY;
+      const menuOpen = links && links.classList.contains("open");
+      if (scrollY <= 80 || direction < -4 || menuOpen) {
+        header.classList.remove("nav-hidden");
+      } else if (scrollY > 120 && direction > 4) {
+        header.classList.add("nav-hidden");
+      }
+    }
+    lastScrollY = scrollY;
   };
   document.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
