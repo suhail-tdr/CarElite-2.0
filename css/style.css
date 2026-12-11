@@ -1757,3 +1757,139 @@ footer {
   .gauge { --dial-scale: .89; }
   .gauge-row::after { content: "TAP TO REPLAY"; }
 }
+
+/* ---------- Overall UI & UX polish ---------- */
+header.scrolled {
+  background: rgba(17, 16, 15, .92) !important;
+  box-shadow: 0 10px 30px rgba(0,0,0,.35) !important;
+}
+
+.brand-card img,
+.model-card img,
+.featured-car img {
+  background: var(--panel-2);
+}
+
+.gallery-thumb {
+  position: relative;
+}
+
+.thumb-label {
+  position: absolute;
+  left: .35rem;
+  bottom: .35rem;
+  padding: .15rem .4rem;
+  border-radius: 3px;
+  background: rgba(17, 16, 15, .82);
+  border: 1px solid rgba(208, 173, 99, .35);
+  color: var(--paper);
+  font: 600 .56rem/1.2 var(--f-mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.gallery-thumb.active .thumb-label {
+  background: var(--brass);
+  border-color: var(--brass);
+  color: var(--ink);
+}
+
+.car-details > .favorite-toggle {
+  width: auto;
+  height: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .42rem .9rem;
+  border-radius: 999px;
+  font: 600 .68rem/1 var(--f-mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.car-details > .favorite-toggle::after {
+  display: none;
+}
+
+.model-hp {
+  order: 0;
+  align-self: flex-start;
+  margin-bottom: .45rem;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  background: rgba(17, 16, 15, .78);
+  border: 1px solid rgba(208, 173, 99, .45);
+  color: var(--brass-bright);
+  font: 600 .64rem/1.2 var(--f-mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.model-saved-filter {
+  min-height: 46px;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--paper-dim);
+  font: 600 .74rem var(--f-mono);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color .25s var(--ease), background .25s var(--ease), color .25s var(--ease);
+}
+
+.model-saved-filter:hover {
+  border-color: var(--brass);
+  color: var(--paper);
+}
+
+.model-saved-filter.active {
+  background: var(--garnet);
+  border-color: var(--garnet-bright);
+  color: var(--paper);
+}
+
+.ce-search-result.active {
+  background: var(--panel-2);
+  border-left: 2px solid var(--brass);
+}
+
+.compare-card {
+  position: relative;
+}
+
+.compare-remove {
+  position: absolute;
+  top: .7rem;
+  right: .7rem;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(17, 16, 15, .85);
+  color: var(--paper-dim);
+  font-size: 1.05rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color .2s var(--ease), color .2s var(--ease), background .2s var(--ease);
+}
+
+.compare-remove:hover {
+  border-color: var(--garnet-bright);
+  background: var(--garnet);
+  color: var(--paper);
+}
+
+.compare-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 2rem;
+}

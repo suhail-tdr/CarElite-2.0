@@ -110,10 +110,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Every car gets the same metric and feature sections; older entries can
   // use their existing specs and highlights without duplicating data.
+  const accelMatch = String(resolvedSpec.acceleration || "").match(/([\d.]+)\s*(?:seconds|s)/i);
   const keyFeatures = car.keyFeatures && car.keyFeatures.length ? car.keyFeatures : [
     { value: resolvedSpec.horsepower || "Performance", label: "Horsepower" },
-    { value: String(resolvedSpec.acceleration).match(/([\d.]+)\s*(?:seconds|s)/i)?.[1] + "s", label: "0-60 mph" },
-    { value: resolvedSpec.topSpeed, label: "Top Speed" }
+    { value: accelMatch ? `${accelMatch[1]}s` : (resolvedSpec.acceleration || "—"), label: "0-60 mph" },
+    { value: resolvedSpec.topSpeed || "—", label: "Top Speed" }
   ];
   const keyFeaturesHtml = `
     <div class="key-features">
@@ -167,7 +168,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <div class="car-gallery">
       <img src="${mainImage}" alt="${brand.name} ${car.name} Front view" class="main-image" decoding="async">
       <div class="thumbnail-grid">
-        ${thumbs.map((thumb, index) => `<button type="button" class="gallery-thumb ${index === 0 ? "active" : ""}" aria-label="Show ${brand.name} ${car.name} ${thumb.label}" aria-pressed="${index === 0}" data-position="${thumb.position}"><img src="${thumb.src}" alt="" loading="lazy" decoding="async" style="object-position:${thumb.position}"></button>`).join("")}
+        ${thumbs.map((thumb, index) => `<button type="button" class="gallery-thumb ${index === 0 ? "active" : ""}" aria-label="Show ${brand.name} ${car.name} ${thumb.label}" aria-pressed="${index === 0}" data-position="${thumb.position}"><img src="${thumb.src}" alt="" loading="lazy" decoding="async" style="object-position:${thumb.position}"><span class="thumb-label">${thumb.label.replace(" view", "")}</span></button>`).join("")}
       </div>
       <div class="gallery-details">
         ${keyFeaturesHtml}
@@ -335,20 +336,32 @@ document.addEventListener("DOMContentLoaded", () => {
     image.classList.add("image-unavailable");
     image.alt = `${brand.name} ${car.name} image unavailable`;
   };
-  mainImageEl.addEventListener("error", () => markUnavailable(mainImageEl), { once: true });
-  thumbnails.forEach((thumbnail) => {
-    thumbnail.addEventListener("click", () => {
-      const thumbnailImage = thumbnail.querySelector("img");
-      mainImageEl.src = thumbnailImage.src;
-      mainImageEl.alt = thumbnail.getAttribute("aria-label").replace("Show ", "");
-      mainImageEl.style.objectPosition = thumbnail.dataset.position;
-      mainImageEl.classList.remove("image-unavailable");
-      thumbnails.forEach((item) => {
-        item.classList.remove("active");
-        item.setAttribute("aria-pressed", "false");
-      });
-      thumbnail.classList.add("active");
-      thumbnail.setAttribute("aria-pressed", "true");
+  mainImageEl.addEventListener("error", () => markUnavailable(mainImageEl));
+  const activateThumb = (thumbnail) => {
+    const thumbnailImage = thumbnail.querySelector("img");
+    delete mainImageEl.dataset.ceFallback;
+    mainImageEl.style.objectFit = "";
+    mainImageEl.style.background = "";
+    mainImageEl.style.padding = "";
+    mainImageEl.src = thumbnailImage.src;
+    mainImageEl.alt = thumbnail.getAttribute("aria-label").replace("Show ", "");
+    mainImageEl.style.objectPosition = thumbnail.dataset.position;
+    mainImageEl.classList.remove("image-unavailable");
+    thumbnails.forEach((item) => {
+      item.classList.remove("active");
+      item.setAttribute("aria-pressed", "false");
+    });
+    thumbnail.classList.add("active");
+    thumbnail.setAttribute("aria-pressed", "true");
+  };
+  thumbnails.forEach((thumbnail, index) => {
+    thumbnail.addEventListener("click", () => activateThumb(thumbnail));
+    thumbnail.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      const nextIndex = (index + (event.key === "ArrowRight" ? 1 : -1) + thumbnails.length) % thumbnails.length;
+      activateThumb(thumbnails[nextIndex]);
+      thumbnails[nextIndex].focus();
     });
     thumbnail.querySelector("img").addEventListener("error", (event) => markUnavailable(event.currentTarget));
   });

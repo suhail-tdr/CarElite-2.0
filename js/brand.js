@@ -57,30 +57,49 @@ document.addEventListener("DOMContentLoaded", () => {
         <option value="power">Horsepower</option>
       </select>
     </label>
+    <button type="button" class="model-saved-filter" aria-pressed="false">Saved only</button>
     <span class="model-count" aria-live="polite"></span>
   `;
   gridEl.parentNode.insertBefore(toolbar, gridEl);
 
+  const savedBtn = toolbar.querySelector(".model-saved-filter");
+  const getSavedSet = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem("carelite-favorites") || "[]");
+      return new Set(Array.isArray(list) ? list : []);
+    } catch {
+      return new Set();
+    }
+  };
+
   const renderModels = (entries) => {
-    gridEl.innerHTML = entries.map(([modelId, model]) => `
+    gridEl.innerHTML = entries.map(([modelId, model]) => {
+      const hp = (model.specifications || {}).horsepower;
+      const hpBadge = hp ? `<span class="model-hp">${hp} HP</span>` : "";
+      return `
       <a href="car.html?brand=${encodeURIComponent(brandId)}&model=${encodeURIComponent(modelId)}" class="model-card">
         <img src="${model.image}" alt="${brand.name} ${model.name}" loading="lazy" decoding="async">
         <div class="model-info">
+          ${hpBadge}
           <h3>${model.name}</h3>
           <p>${model.description || ""}</p>
         </div>
-      </a>
-    `).join("") || `<p class="model-empty">No models match your search.</p>`;
+      </a>`;
+    }).join("") || `<p class="model-empty">No models match your filter.</p>`;
     toolbar.querySelector(".model-count").textContent = `${entries.length} ${entries.length === 1 ? "model" : "models"}`;
+    document.dispatchEvent(new CustomEvent("carelite:models-rendered"));
   };
 
   const input = toolbar.querySelector(".model-filter-input");
   const sort = toolbar.querySelector(".model-sort-select");
+  let savedOnly = false;
   const updateModels = () => {
     const query = input.value.trim().toLowerCase();
-    const filtered = modelEntries.filter(([, model]) =>
-      `${model.name} ${model.description || ""}`.toLowerCase().includes(query)
-    );
+    const savedSet = savedOnly ? getSavedSet() : null;
+    const filtered = modelEntries.filter(([modelId, model]) => {
+      if (savedOnly && !savedSet.has(`${brandId}:${modelId}`)) return false;
+      return `${model.name} ${model.description || ""}`.toLowerCase().includes(query);
+    });
     if (sort.value === "name") {
       filtered.sort(([, a], [, b]) => a.name.localeCompare(b.name));
     } else if (sort.value === "power") {
@@ -92,6 +111,12 @@ document.addEventListener("DOMContentLoaded", () => {
     renderModels(filtered);
   };
 
+  savedBtn.addEventListener("click", () => {
+    savedOnly = !savedOnly;
+    savedBtn.classList.toggle("active", savedOnly);
+    savedBtn.setAttribute("aria-pressed", String(savedOnly));
+    updateModels();
+  });
   input.addEventListener("input", updateModels);
   sort.addEventListener("change", updateModels);
   renderModels(modelEntries);

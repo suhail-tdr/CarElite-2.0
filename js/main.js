@@ -98,6 +98,14 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.setAttribute("aria-expanded", "false");
       btn.setAttribute("aria-label", "Open menu");
     }));
+    document.addEventListener("click", event => {
+      if (btn.getAttribute("aria-expanded") !== "true") return;
+      if (nav.contains(event.target)) return;
+      btn.classList.remove("open");
+      links.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", "Open menu");
+    });
     document.addEventListener("keydown", event => {
       if (event.key !== "Escape" || btn.getAttribute("aria-expanded") !== "true") return;
       btn.classList.remove("open");
@@ -128,6 +136,7 @@ document.addEventListener("DOMContentLoaded", () => {
     strip.style.width = (isFinite(pct) ? pct : 0) + "%";
 
     if (header) {
+      header.classList.toggle("scrolled", scrollY > 40);
       const direction = scrollY - lastScrollY;
       const menuOpen = links && links.classList.contains("open");
       if (scrollY <= 80 || direction < -4 || menuOpen) {
@@ -196,11 +205,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const toast = document.createElement("div");
   toast.className = "ce-toast";
   document.body.appendChild(toast);
+  let toastTimer = 0;
   function showToast(msg) {
     toast.textContent = msg;
     toast.classList.add("show");
-    setTimeout(() => toast.classList.remove("show"), 2600);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
   }
+  window.careliteToast = showToast;
 
   const loginForm = document.querySelector(".login__form");
   if (loginForm) {
@@ -234,7 +246,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!input) return;
       const isPass = input.type === "password";
       input.type = isPass ? "text" : "password";
-      eye.className = isPass ? "ri-eye-line login__eye" : "ri-eye-off-line login__eye";
+      eye.className = isPass
+        ? eye.className.replace("ri-eye-off-line", "ri-eye-line")
+        : eye.className.replace("ri-eye-line", "ri-eye-off-line");
     });
   }
 

@@ -43,13 +43,18 @@ document.addEventListener("DOMContentLoaded", () => {
         parent.appendChild(button);
       };
 
-      document.querySelectorAll(".model-card").forEach(card => {
-        const href = card.getAttribute("href") || "";
-        const query = new URLSearchParams(href.split("?")[1] || "");
-        const brandId = query.get("brand");
-        const modelId = query.get("model");
-        if (brandId && modelId) addButton(card, `${brandId}:${modelId}`, "Model");
-      });
+      const decorateModelCards = () => {
+        document.querySelectorAll(".model-card").forEach(card => {
+          if (card.querySelector(".favorite-toggle")) return;
+          const href = card.getAttribute("href") || "";
+          const query = new URLSearchParams(href.split("?")[1] || "");
+          const brandId = query.get("brand");
+          const modelId = query.get("model");
+          if (brandId && modelId) addButton(card, `${brandId}:${modelId}`, "Model");
+        });
+      };
+      decorateModelCards();
+      document.addEventListener("carelite:models-rendered", decorateModelCards);
 
       const detail = document.querySelector(".car-details");
       if (detail) {
@@ -71,9 +76,17 @@ document.addEventListener("DOMContentLoaded", () => {
       const navLinks = document.querySelector(".nav-links");
       if (!navLinks || document.getElementById("ce-search-wrap")) return;
 
-      // Flatten every model across every brand into one searchable list.
+      // Flatten every brand and model into one searchable list.
       const index = [];
       Object.entries(cars).forEach(([brandId, brand]) => {
+        index.push({
+          brandId,
+          modelId: "",
+          brandName: "Brand",
+          modelName: `${brand.name} — All Models`,
+          label: brand.name,
+          href: `brand.html?brand=${encodeURIComponent(brandId)}`,
+        });
         Object.entries(brand.models || {}).forEach(([modelId, model]) => {
           index.push({
             brandId, modelId,
@@ -89,45 +102,72 @@ document.addEventListener("DOMContentLoaded", () => {
       li.id = "ce-search-wrap";
       li.className = "ce-search-wrap";
       li.innerHTML = `
-        <input type="text" id="ce-search-input" class="ce-search-input" placeholder="Search models&hellip;" autocomplete="off" aria-label="Search cars">
-        <div class="ce-search-results" id="ce-search-results" hidden></div>
+        <input type="text" id="ce-search-input" class="ce-search-input" placeholder="Search models&hellip;" autocomplete="off" aria-label="Search cars" aria-expanded="false" aria-controls="ce-search-results">
+        <div class="ce-search-results" id="ce-search-results" role="listbox" hidden></div>
       `;
       navLinks.appendChild(li);
 
       const input = li.querySelector("#ce-search-input");
       const results = li.querySelector("#ce-search-results");
+      let activeIdx = -1;
+
+      const setOpen = (open) => {
+        results.hidden = !open;
+        input.setAttribute("aria-expanded", String(open));
+        if (!open) activeIdx = -1;
+      };
+
+      const highlightActive = () => {
+        const items = results.querySelectorAll(".ce-search-result");
+        items.forEach((el, i) => el.classList.toggle("active", i === activeIdx));
+        if (activeIdx >= 0 && items[activeIdx]) {
+          items[activeIdx].scrollIntoView({ block: "nearest" });
+        }
+      };
 
       function render(matches, query) {
         if (!matches.length) {
           results.innerHTML = `<div class="ce-search-empty">No models match &ldquo;${query}&rdquo;</div>`;
         } else {
           results.innerHTML = matches.slice(0, 8).map(m => `
-            <a href="${m.href}" class="ce-search-result">
+            <a href="${m.href}" class="ce-search-result" role="option">
               <span class="ce-search-result-name">${m.modelName}</span>
               <span class="ce-search-result-brand">${m.brandName}</span>
             </a>
           `).join("");
         }
-        results.hidden = false;
+        activeIdx = -1;
+        setOpen(true);
       }
 
       input.addEventListener("input", () => {
         const q = input.value.trim().toLowerCase();
-        if (!q) { results.hidden = true; return; }
+        if (!q) { setOpen(false); return; }
         const matches = index.filter(e => e.label.toLowerCase().includes(q));
         render(matches, input.value.trim());
       });
 
       input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          const first = results.querySelector(".ce-search-result");
-          if (first) window.location.href = first.getAttribute("href");
+        const items = results.querySelectorAll(".ce-search-result");
+        if (e.key === "ArrowDown" && !results.hidden && items.length) {
+          e.preventDefault();
+          activeIdx = (activeIdx + 1) % items.length;
+          highlightActive();
+        } else if (e.key === "ArrowUp" && !results.hidden && items.length) {
+          e.preventDefault();
+          activeIdx = (activeIdx - 1 + items.length) % items.length;
+          highlightActive();
+        } else if (e.key === "Enter") {
+          const target = (activeIdx >= 0 && items[activeIdx]) || items[0];
+          if (target) window.location.href = target.getAttribute("href");
+        } else if (e.key === "Escape") {
+          setOpen(false);
+          input.blur();
         }
-        if (e.key === "Escape") { results.hidden = true; input.blur(); }
       });
 
       document.addEventListener("click", (e) => {
-        if (!li.contains(e.target)) results.hidden = true;
+        if (!li.contains(e.target)) setOpen(false);
       });
     } catch (err) {
       console.warn("CarElite: search skipped -", err);
@@ -221,11 +261,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!Array.isArray(selected)) selected = [];
       selected = selected.filter(ref => typeof ref === "string" && ref.includes(":"));
 
-      // Wait a tick so brand.js has definitely finished populating the grid
-      // (it runs earlier in the load order, but this keeps the dependency explicit).
-      const cards = grid.querySelectorAll(".model-card");
-      if (!cards.length) return;
-
       const bar = document.createElement("div");
       bar.className = "compare-bar";
       bar.innerHTML = `
@@ -245,38 +280,47 @@ document.addEventListener("DOMContentLoaded", () => {
         goBtn.setAttribute("href", `compare.html?items=${selected.map(encodeURIComponent).join(",")}`);
       }
 
-      cards.forEach(card => {
-        const href = card.getAttribute("href") || "";
-        const modelId = new URLSearchParams(href.split("?")[1] || "").get("model");
-        if (!modelId) return;
-        const ref = `${brandId}:${modelId}`;
+      const decorateCompareCards = () => {
+        grid.querySelectorAll(".model-card").forEach(card => {
+          if (card.querySelector(".compare-toggle")) return;
+          const href = card.getAttribute("href") || "";
+          const modelId = new URLSearchParams(href.split("?")[1] || "").get("model");
+          if (!modelId) return;
+          const ref = `${brandId}:${modelId}`;
 
-        const toggle = document.createElement("button");
-        toggle.type = "button";
-        toggle.className = "compare-toggle";
-        toggle.setAttribute("aria-label", "Add to compare");
-        const isSelected = selected.includes(ref);
-        toggle.innerHTML = isSelected ? "&#10003;" : '<span class="compare-glyph" aria-hidden="true"><i></i><i></i></span>';
-        toggle.classList.toggle("active", isSelected);
-        toggle.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = selected.indexOf(ref);
-          if (idx > -1) {
-            selected.splice(idx, 1);
-            toggle.classList.remove("active");
-            toggle.innerHTML = '<span class="compare-glyph" aria-hidden="true"><i></i><i></i></span>';
-          } else {
-            if (selected.length >= 3) return; // cap at 3 for a readable table
-            selected.push(ref);
-            toggle.classList.add("active");
-            toggle.innerHTML = "&#10003;";
-          }
-          updateBar();
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "compare-toggle";
+          toggle.setAttribute("aria-label", "Add to compare");
+          const isSelected = selected.includes(ref);
+          toggle.innerHTML = isSelected ? "&#10003;" : '<span class="compare-glyph" aria-hidden="true"><i></i><i></i></span>';
+          toggle.classList.toggle("active", isSelected);
+          toggle.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const idx = selected.indexOf(ref);
+            if (idx > -1) {
+              selected.splice(idx, 1);
+              toggle.classList.remove("active");
+              toggle.innerHTML = '<span class="compare-glyph" aria-hidden="true"><i></i><i></i></span>';
+            } else {
+              if (selected.length >= 3) {
+                window.careliteToast?.("You can compare up to 3 models at once.");
+                return;
+              }
+              selected.push(ref);
+              toggle.classList.add("active");
+              toggle.innerHTML = "&#10003;";
+            }
+            updateBar();
+          });
+          card.style.position = "relative";
+          card.appendChild(toggle);
         });
-        card.style.position = "relative";
-        card.appendChild(toggle);
-      });
+      };
+
+      decorateCompareCards();
+      document.addEventListener("carelite:models-rendered", decorateCompareCards);
 
       clearBtn.addEventListener("click", () => {
         selected.length = 0;
@@ -378,6 +422,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="compare-cards">
           ${resolved.map(r => `
             <div class="compare-card">
+              <button type="button" class="compare-remove" data-ref="${r.brandId}:${r.modelId}" aria-label="Remove ${r.brand.name} ${r.car.name} from comparison">&times;</button>
               <img src="${r.car.image}" alt="${r.brand.name} ${r.car.name}">
               <span class="brand-tag">${r.brand.name}</span>
               <h3>${r.car.name}</h3>
@@ -392,8 +437,33 @@ document.addEventListener("DOMContentLoaded", () => {
           </table>
         </div>
         ${skippedNote}
-        <p style="text-align:center;margin-top:2rem;"><a href="index.html" class="explore-btn">&larr; Back to Home</a></p>
+        <div class="compare-actions">
+          <a href="index.html#brands" class="explore-btn">&larr; Browse Brands</a>
+          <button type="button" class="compare-bar-clear" id="compare-clear-all">Clear Comparison</button>
+        </div>
       `;
+
+      container.querySelectorAll(".compare-remove").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const remaining = resolved
+            .map(r => `${r.brandId}:${r.modelId}`)
+            .filter(ref => ref !== btn.dataset.ref);
+          localStorage.setItem("carelite-compare-selection", JSON.stringify(remaining));
+          if (remaining.length >= 2) {
+            window.location.href = `compare.html?items=${remaining.map(encodeURIComponent).join(",")}`;
+          } else {
+            window.location.href = "compare.html";
+          }
+        });
+      });
+
+      const clearAll = container.querySelector("#compare-clear-all");
+      if (clearAll) {
+        clearAll.addEventListener("click", () => {
+          localStorage.removeItem("carelite-compare-selection");
+          window.location.href = "compare.html";
+        });
+      }
     } catch (err) {
       console.warn("CarElite: compare page render failed -", err);
       const container = document.getElementById("compare-container");
