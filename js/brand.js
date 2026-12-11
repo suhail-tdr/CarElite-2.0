@@ -117,6 +117,9 @@ document.addEventListener("DOMContentLoaded", () => {
     savedBtn.setAttribute("aria-pressed", String(savedOnly));
     updateModels();
   });
+  document.addEventListener("carelite:favorites-changed", () => {
+    if (savedOnly) updateModels();
+  });
   input.addEventListener("input", updateModels);
   sort.addEventListener("change", updateModels);
   renderModels(modelEntries);

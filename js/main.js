@@ -201,7 +201,7 @@ document.addEventListener("DOMContentLoaded", () => {
     console.warn("CarElite: scroll animation disabled -", err);
   }
 
-  /* ---------- Demo auth handling (no backend attached) ---------- */
+  /* ---------- Toast + Auth session + Enquiry feedback ---------- */
   const toast = document.createElement("div");
   toast.className = "ce-toast";
   document.body.appendChild(toast);
@@ -214,26 +214,212 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   window.careliteToast = showToast;
 
+  const USER_KEY = "carelite-user";
+  const ACCOUNTS_KEY = "carelite-accounts";
+  const readJson = (store, key, fallback) => {
+    try {
+      const parsed = JSON.parse(store.getItem(key) || "null");
+      return parsed !== null ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const getActiveUser = () => readJson(localStorage, USER_KEY, null) || readJson(sessionStorage, USER_KEY, null);
+  const saveActiveUser = (user, remember = true) => {
+    localStorage.removeItem(USER_KEY);
+    sessionStorage.removeItem(USER_KEY);
+    (remember ? localStorage : sessionStorage).setItem(USER_KEY, JSON.stringify(user));
+  };
+  const clearActiveUser = () => {
+    localStorage.removeItem(USER_KEY);
+    sessionStorage.removeItem(USER_KEY);
+  };
+  const setFormStatus = (form, message, isError = true) => {
+    let statusEl = form.querySelector(".auth-status");
+    if (!statusEl) {
+      statusEl = document.createElement("p");
+      statusEl.className = "auth-status";
+      statusEl.setAttribute("role", "status");
+      statusEl.setAttribute("aria-live", "polite");
+      const submitBtn = form.querySelector('button[type="submit"]');
+      form.insertBefore(statusEl, submitBtn || null);
+    }
+    statusEl.textContent = message;
+    statusEl.classList.toggle("is-error", isError);
+    statusEl.classList.toggle("is-success", !isError);
+  };
+
+  const renderMemberNav = () => {
+    const navLinksEl = document.querySelector(".nav-links");
+    if (!navLinksEl) return;
+    const user = getActiveUser();
+    const existingMember = navLinksEl.querySelector(".ce-member-nav");
+    const loginAnchor = navLinksEl.querySelector('a[href="login.html"]');
+    const loginLi = loginAnchor ? loginAnchor.closest("li") : null;
+
+    if (user && user.username) {
+      if (loginLi) loginLi.hidden = true;
+      let memberLi = existingMember;
+      if (!memberLi) {
+        memberLi = document.createElement("li");
+        memberLi.className = "ce-member-nav";
+        memberLi.innerHTML = `
+          <span class="ce-member-badge" title="Signed in member"></span>
+          <button type="button" class="ce-member-logout">Sign out</button>
+        `;
+        if (loginLi && loginLi.nextSibling) navLinksEl.insertBefore(memberLi, loginLi.nextSibling);
+        else navLinksEl.appendChild(memberLi);
+        memberLi.querySelector(".ce-member-logout").addEventListener("click", () => {
+          clearActiveUser();
+          renderMemberNav();
+          showToast("Signed out of CarElite.");
+        });
+      }
+      memberLi.querySelector(".ce-member-badge").textContent = user.username;
+    } else {
+      if (existingMember) existingMember.remove();
+      if (loginLi) loginLi.hidden = false;
+    }
+  };
+  renderMemberNav();
+
   const loginForm = document.querySelector(".login__form");
   if (loginForm) {
+    const forgotLink = loginForm.querySelector(".login__forgot[href='#']");
+    if (forgotLink) {
+      forgotLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        setFormStatus(loginForm, "Enter any registered username (or create an account via Register) to sign in locally.", false);
+      });
+    }
     loginForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      showToast("Demo only — no account system is connected yet.");
+      const username = (loginForm.querySelector("#username")?.value || "").trim();
+      const password = loginForm.querySelector("#password")?.value || "";
+      const remember = Boolean(loginForm.querySelector("#remember")?.checked);
+      if (username.length < 2) {
+        setFormStatus(loginForm, "Please enter a username of at least 2 characters.");
+        return;
+      }
+      if (password.length < 4) {
+        setFormStatus(loginForm, "Password must be at least 4 characters.");
+        return;
+      }
+      const accounts = readJson(localStorage, ACCOUNTS_KEY, []);
+      const match = Array.isArray(accounts)
+        ? accounts.find((acc) => acc.username.toLowerCase() === username.toLowerCase())
+        : null;
+      if (match && match.password && match.password !== password) {
+        setFormStatus(loginForm, "Incorrect password for this account.");
+        return;
+      }
+      const sessionUser = {
+        username: match ? match.username : username,
+        email: match ? match.email : "",
+        signedInAt: new Date().toISOString()
+      };
+      saveActiveUser(sessionUser, remember);
+      setFormStatus(loginForm, `Welcome back, ${sessionUser.username}. Redirecting to showroom...`, false);
+      showToast(`Signed in as ${sessionUser.username}`);
+      setTimeout(() => { window.location.href = "index.html"; }, 650);
     });
   }
+
   const registerForm = document.querySelector(".register__form");
   if (registerForm) {
     registerForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      showToast("Demo only — registration isn't connected to a database yet.");
+      const username = (registerForm.querySelector("#username")?.value || "").trim();
+      const email = (registerForm.querySelector("#email")?.value || "").trim();
+      const password = registerForm.querySelector("#password")?.value || "";
+      if (username.length < 2) {
+        setFormStatus(registerForm, "Username must be at least 2 characters.");
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setFormStatus(registerForm, "Please enter a valid email address.");
+        return;
+      }
+      if (password.length < 6) {
+        setFormStatus(registerForm, "Choose a password with at least 6 characters.");
+        return;
+      }
+      const accounts = readJson(localStorage, ACCOUNTS_KEY, []);
+      const list = Array.isArray(accounts) ? accounts.filter((a) => a && a.username) : [];
+      const exists = list.some((a) => a.username.toLowerCase() === username.toLowerCase());
+      if (exists) {
+        setFormStatus(registerForm, "That username is already registered. Please sign in instead.");
+        return;
+      }
+      const newAccount = { username, email, password, joinedAt: new Date().toISOString() };
+      list.push(newAccount);
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list));
+      saveActiveUser({ username, email, signedInAt: newAccount.joinedAt }, true);
+      setFormStatus(registerForm, `Account created for ${username}. Entering showroom...`, false);
+      showToast(`Welcome to CarElite, ${username}`);
+      setTimeout(() => { window.location.href = "index.html"; }, 650);
     });
   }
+
   const contactForm = document.querySelector(".contact-form");
   if (contactForm) {
+    const activeUser = getActiveUser();
+    if (activeUser) {
+      const nameInput = contactForm.querySelector('input[name="name"]');
+      const emailInput = contactForm.querySelector('input[name="email"]');
+      if (nameInput && !nameInput.value && activeUser.username) nameInput.value = activeUser.username;
+      if (emailInput && !emailInput.value && activeUser.email) emailInput.value = activeUser.email;
+    }
+
     contactForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      showToast("Thanks — your enquiry is ready for the CarElite team.");
-      contactForm.reset();
+      const name = (contactForm.querySelector('input[name="name"]')?.value || "").trim();
+      const email = (contactForm.querySelector('input[name="email"]')?.value || "").trim();
+      const interest = contactForm.querySelector('select[name="interest"]')?.value || "General enquiry";
+      const message = (contactForm.querySelector('textarea[name="message"]')?.value || "").trim();
+      const refCode = `CE-${Math.floor(100000 + Math.random() * 900000)}`;
+
+      let confirmation = contactForm.parentElement.querySelector(".contact-confirmation");
+      if (!confirmation) {
+        confirmation = document.createElement("div");
+        confirmation.className = "contact-confirmation";
+        confirmation.setAttribute("role", "status");
+        contactForm.parentElement.appendChild(confirmation);
+      }
+
+      confirmation.innerHTML = `
+        <span class="eyebrow">Enquiry Logged</span>
+        <h3>Thank you, <span class="ce-confirm-name"></span>.</h3>
+        <p class="ce-confirm-copy">Our concierge team has recorded your <strong class="ce-confirm-interest"></strong> request (<span class="ce-confirm-ref"></span>).</p>
+        <dl class="ce-confirm-summary">
+          <div><dt>Reply Email</dt><dd class="ce-confirm-email"></dd></div>
+          <div><dt>Reference</dt><dd class="ce-confirm-ref-val"></dd></div>
+        </dl>
+        <p class="ce-confirm-note"></p>
+        <button type="button" class="btn ce-confirm-again">Send another enquiry</button>
+      `;
+      confirmation.querySelector(".ce-confirm-name").textContent = name || "Guest";
+      confirmation.querySelector(".ce-confirm-interest").textContent = interest;
+      confirmation.querySelector(".ce-confirm-ref").textContent = refCode;
+      confirmation.querySelector(".ce-confirm-email").textContent = email;
+      confirmation.querySelector(".ce-confirm-ref-val").textContent = refCode;
+      const noteEl = confirmation.querySelector(".ce-confirm-note");
+      if (message) {
+        noteEl.textContent = `"${message}"`;
+      } else {
+        noteEl.hidden = true;
+      }
+
+      contactForm.hidden = true;
+      confirmation.hidden = false;
+      confirmation.querySelector(".ce-confirm-again").addEventListener("click", () => {
+        confirmation.hidden = true;
+        contactForm.hidden = false;
+        contactForm.reset();
+        showToast("Ready for a new enquiry.");
+      }, { once: true });
+
+      showToast(`Enquiry ${refCode} confirmed.`);
     });
   }
 

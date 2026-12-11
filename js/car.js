@@ -166,7 +166,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   showcase.innerHTML = `
     <div class="car-gallery">
-      <img src="${mainImage}" alt="${brand.name} ${car.name} Front view" class="main-image" decoding="async">
+      <div class="main-image-wrap">
+        <img src="${mainImage}" alt="${brand.name} ${car.name} Front view" class="main-image" role="button" tabindex="0" aria-label="Open ${brand.name} ${car.name} full-screen gallery" decoding="async">
+        <button type="button" class="gallery-zoom-btn" aria-label="Open full-screen gallery">Expand</button>
+      </div>
       <div class="thumbnail-grid">
         ${thumbs.map((thumb, index) => `<button type="button" class="gallery-thumb ${index === 0 ? "active" : ""}" aria-label="Show ${brand.name} ${car.name} ${thumb.label}" aria-pressed="${index === 0}" data-position="${thumb.position}"><img src="${thumb.src}" alt="" loading="lazy" decoding="async" style="object-position:${thumb.position}"><span class="thumb-label">${thumb.label.replace(" view", "")}</span></button>`).join("")}
       </div>
@@ -215,7 +218,9 @@ document.addEventListener("DOMContentLoaded", () => {
   `;
 
   const mainImageEl = showcase.querySelector(".main-image");
+  const zoomBtn = showcase.querySelector(".gallery-zoom-btn");
   const thumbnails = showcase.querySelectorAll(".gallery-thumb");
+  let activeThumbIndex = 0;
   const gaugeRow = showcase.querySelector(".gauge-row");
   const gaugeEl = gaugeRow.querySelector(".gauge");
   const gaugeFill = gaugeRow.querySelector("circle.fill");
@@ -337,8 +342,12 @@ document.addEventListener("DOMContentLoaded", () => {
     image.alt = `${brand.name} ${car.name} image unavailable`;
   };
   mainImageEl.addEventListener("error", () => markUnavailable(mainImageEl));
-  const activateThumb = (thumbnail) => {
+  const activateThumb = (thumbnail, indexOverride) => {
     const thumbnailImage = thumbnail.querySelector("img");
+    const idx = typeof indexOverride === "number"
+      ? indexOverride
+      : Array.prototype.indexOf.call(thumbnails, thumbnail);
+    if (idx >= 0) activeThumbIndex = idx;
     delete mainImageEl.dataset.ceFallback;
     mainImageEl.style.objectFit = "";
     mainImageEl.style.background = "";
@@ -355,14 +364,100 @@ document.addEventListener("DOMContentLoaded", () => {
     thumbnail.setAttribute("aria-pressed", "true");
   };
   thumbnails.forEach((thumbnail, index) => {
-    thumbnail.addEventListener("click", () => activateThumb(thumbnail));
+    thumbnail.addEventListener("click", () => activateThumb(thumbnail, index));
     thumbnail.addEventListener("keydown", (event) => {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
       event.preventDefault();
       const nextIndex = (index + (event.key === "ArrowRight" ? 1 : -1) + thumbnails.length) % thumbnails.length;
-      activateThumb(thumbnails[nextIndex]);
+      activateThumb(thumbnails[nextIndex], nextIndex);
       thumbnails[nextIndex].focus();
     });
     thumbnail.querySelector("img").addEventListener("error", (event) => markUnavailable(event.currentTarget));
+  });
+
+  // ---- Full-screen gallery lightbox ----
+  const lightbox = document.createElement("div");
+  lightbox.className = "ce-lightbox";
+  lightbox.id = "ce-lightbox";
+  lightbox.hidden = true;
+  lightbox.setAttribute("role", "dialog");
+  lightbox.setAttribute("aria-modal", "true");
+  lightbox.setAttribute("aria-label", `${brand.name} ${car.name} image viewer`);
+  lightbox.innerHTML = `
+    <div class="ce-lightbox-dialog">
+      <button type="button" class="ce-lightbox-close" aria-label="Close image viewer">&times;</button>
+      <button type="button" class="ce-lightbox-nav ce-lightbox-prev" aria-label="Previous image">&#8249;</button>
+      <figure class="ce-lightbox-stage">
+        <img src="" alt="" class="ce-lightbox-img">
+        <figcaption class="ce-lightbox-caption">
+          <span class="ce-lightbox-title"></span>
+          <span class="ce-lightbox-meta"></span>
+        </figcaption>
+      </figure>
+      <button type="button" class="ce-lightbox-nav ce-lightbox-next" aria-label="Next image">&#8250;</button>
+    </div>
+  `;
+  document.body.appendChild(lightbox);
+
+  const lbImg = lightbox.querySelector(".ce-lightbox-img");
+  const lbTitle = lightbox.querySelector(".ce-lightbox-title");
+  const lbMeta = lightbox.querySelector(".ce-lightbox-meta");
+  const lbClose = lightbox.querySelector(".ce-lightbox-close");
+  const lbPrev = lightbox.querySelector(".ce-lightbox-prev");
+  const lbNext = lightbox.querySelector(".ce-lightbox-next");
+  let lastFocusedEl = null;
+
+  const renderLightboxSlide = (index) => {
+    const safeIdx = ((index % thumbs.length) + thumbs.length) % thumbs.length;
+    activateThumb(thumbnails[safeIdx], safeIdx);
+    const thumb = thumbs[safeIdx];
+    lbImg.src = thumb.src;
+    lbImg.alt = `${brand.name} ${car.name} ${thumb.label}`;
+    lbTitle.textContent = `${brand.name} ${car.name} — ${thumb.label}`;
+    lbMeta.textContent = `${safeIdx + 1} / ${thumbs.length}`;
+  };
+
+  const openLightbox = (index) => {
+    lastFocusedEl = document.activeElement;
+    renderLightboxSlide(index);
+    lightbox.hidden = false;
+    document.body.classList.add("ce-modal-open");
+    lbClose.focus();
+  };
+
+  const closeLightbox = () => {
+    if (lightbox.hidden) return;
+    lightbox.hidden = true;
+    document.body.classList.remove("ce-modal-open");
+    if (lastFocusedEl && typeof lastFocusedEl.focus === "function") lastFocusedEl.focus();
+  };
+
+  mainImageEl.addEventListener("click", () => openLightbox(activeThumbIndex));
+  mainImageEl.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    openLightbox(activeThumbIndex);
+  });
+  if (zoomBtn) {
+    zoomBtn.addEventListener("click", () => openLightbox(activeThumbIndex));
+  }
+  lbClose.addEventListener("click", closeLightbox);
+  lbPrev.addEventListener("click", () => renderLightboxSlide(activeThumbIndex - 1));
+  lbNext.addEventListener("click", () => renderLightboxSlide(activeThumbIndex + 1));
+  lightbox.addEventListener("click", (event) => {
+    if (event.target === lightbox || event.target.classList.contains("ce-lightbox-dialog")) {
+      closeLightbox();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (lightbox.hidden) return;
+    if (event.key === "Escape") closeLightbox();
+    else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      renderLightboxSlide(activeThumbIndex + 1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      renderLightboxSlide(activeThumbIndex - 1);
+    }
   });
 });

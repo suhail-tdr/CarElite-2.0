@@ -7,61 +7,107 @@
 document.addEventListener("DOMContentLoaded", () => {
   if (typeof cars === "undefined") return;
 
+  const readRefList = (key) => {
+    try {
+      const list = JSON.parse(localStorage.getItem(key) || "[]");
+      return Array.isArray(list)
+        ? list.filter((ref) => typeof ref === "string" && ref.includes(":"))
+        : [];
+    } catch {
+      return [];
+    }
+  };
+  const resolveRef = (ref) => {
+    const [brandId, modelId] = String(ref || "").split(":");
+    const brand = cars[brandId];
+    const car = brand && brand.models && brand.models[modelId];
+    return brand && car ? { ref, brandId, brand, modelId, car } : null;
+  };
+  const refFromHref = (href) => {
+    const query = new URLSearchParams(String(href || "").split("?")[1] || "");
+    const brandId = query.get("brand");
+    const modelId = query.get("model");
+    return brandId && modelId ? `${brandId}:${modelId}` : "";
+  };
+  const getDetailActionRow = () => {
+    const detail = document.querySelector(".car-details");
+    if (!detail) return null;
+    let row = detail.querySelector(".car-action-row");
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "car-action-row";
+      detail.prepend(row);
+    }
+    return row;
+  };
+
   /* =========================================================
-     FAVORITES — lightweight saved cars without requiring an account
+     FAVORITES — saved cars across model, featured & detail views
      ========================================================= */
   (function initFavorites() {
     try {
       const storageKey = "carelite-favorites";
-      let favorites = JSON.parse(localStorage.getItem(storageKey) || "[]");
-      if (!Array.isArray(favorites)) favorites = [];
+      let favorites = readRefList(storageKey);
 
-      const isFavorite = ref => favorites.includes(ref);
-      const save = () => localStorage.setItem(storageKey, JSON.stringify(favorites));
+      const isFavorite = (ref) => favorites.includes(ref);
+      const save = () => {
+        localStorage.setItem(storageKey, JSON.stringify(favorites));
+        document.dispatchEvent(new CustomEvent("carelite:favorites-changed"));
+      };
       const updateButton = (button, ref) => {
         const active = isFavorite(ref);
         button.classList.toggle("active", active);
         button.setAttribute("aria-pressed", String(active));
         button.textContent = active ? "Saved" : "Save";
+        button.setAttribute("aria-label", `${button.dataset.label || "Car"} ${active ? "saved" : "not saved"}`);
       };
       const addButton = (parent, ref, label) => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "favorite-toggle";
-        button.setAttribute("aria-label", `${label} ${isFavorite(ref) ? "saved" : "not saved"}`);
-        button.addEventListener("click", event => {
+        button.dataset.ref = ref;
+        button.dataset.label = label;
+        button.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
+          favorites = readRefList(storageKey);
           const index = favorites.indexOf(ref);
           if (index === -1) favorites.push(ref);
           else favorites.splice(index, 1);
           save();
-          updateButton(button, ref);
-          button.setAttribute("aria-label", `${label} ${isFavorite(ref) ? "saved" : "not saved"}`);
         });
         updateButton(button, ref);
         parent.appendChild(button);
       };
 
-      const decorateModelCards = () => {
-        document.querySelectorAll(".model-card").forEach(card => {
-          if (card.querySelector(".favorite-toggle")) return;
-          const href = card.getAttribute("href") || "";
-          const query = new URLSearchParams(href.split("?")[1] || "");
-          const brandId = query.get("brand");
-          const modelId = query.get("model");
-          if (brandId && modelId) addButton(card, `${brandId}:${modelId}`, "Model");
+      const syncAllFavoriteButtons = () => {
+        favorites = readRefList(storageKey);
+        document.querySelectorAll(".favorite-toggle[data-ref]").forEach((btn) => {
+          updateButton(btn, btn.dataset.ref);
         });
       };
-      decorateModelCards();
-      document.addEventListener("carelite:models-rendered", decorateModelCards);
 
-      const detail = document.querySelector(".car-details");
-      if (detail) {
-        const query = new URLSearchParams(window.location.search);
-        const brandId = query.get("brand");
-        const modelId = query.get("model");
-        if (brandId && modelId) addButton(detail, `${brandId}:${modelId}`, "Car");
+      const decorateCards = () => {
+        document.querySelectorAll(".model-card").forEach((card) => {
+          if (card.querySelector(".favorite-toggle")) return;
+          const ref = refFromHref(card.getAttribute("href"));
+          if (ref && resolveRef(ref)) addButton(card, ref, "Model");
+        });
+        document.querySelectorAll(".featured-car").forEach((card) => {
+          if (card.querySelector(".favorite-toggle")) return;
+          const link = card.querySelector("a[href]");
+          const ref = refFromHref(link && link.getAttribute("href"));
+          if (ref && resolveRef(ref)) addButton(card, ref, "Featured car");
+        });
+      };
+      decorateCards();
+      document.addEventListener("carelite:models-rendered", decorateCards);
+      document.addEventListener("carelite:favorites-changed", syncAllFavoriteButtons);
+
+      const actionRow = getDetailActionRow();
+      if (actionRow) {
+        const ref = refFromHref(window.location.search);
+        if (ref && resolveRef(ref)) addButton(actionRow, ref, "Car");
       }
     } catch (err) {
       console.warn("CarElite: favorites skipped -", err);
@@ -245,21 +291,13 @@ document.addEventListener("DOMContentLoaded", () => {
   })();
 
   /* =========================================================
-     COMPARE — select up to 3 models across brand pages
+     COMPARE — select up to 3 models from any page + floating bar
      ========================================================= */
   (function initCompareButtons() {
     try {
-      const grid = document.getElementById("models-grid");
-      if (!grid) return;
-
-      const params = new URLSearchParams(window.location.search);
-      const brandId = params.get("brand");
-      if (!brandId || !cars[brandId]) return;
-
       const storageKey = "carelite-compare-selection";
-      let selected = JSON.parse(localStorage.getItem(storageKey) || "[]");
-      if (!Array.isArray(selected)) selected = [];
-      selected = selected.filter(ref => typeof ref === "string" && ref.includes(":"));
+      const onComparePage = Boolean(document.getElementById("compare-container"));
+      let selected = readRefList(storageKey);
 
       const bar = document.createElement("div");
       bar.className = "compare-bar";
@@ -268,69 +306,255 @@ document.addEventListener("DOMContentLoaded", () => {
         <button type="button" class="compare-bar-clear">Clear</button>
         <a href="#" class="compare-bar-go btn">Compare Now</a>
       `;
-      document.body.appendChild(bar);
+      if (!onComparePage) document.body.appendChild(bar);
       const countEl = bar.querySelector("#compare-count");
       const goBtn = bar.querySelector(".compare-bar-go");
       const clearBtn = bar.querySelector(".compare-bar-clear");
 
-      function updateBar() {
-        countEl.textContent = selected.length;
-        bar.classList.toggle("show", selected.length >= 2);
-        localStorage.setItem(storageKey, JSON.stringify(selected));
-        goBtn.setAttribute("href", `compare.html?items=${selected.map(encodeURIComponent).join(",")}`);
+      const updateCompareButtonVisual = (toggle, ref) => {
+        const isSelected = selected.includes(ref);
+        toggle.classList.toggle("active", isSelected);
+        toggle.setAttribute("aria-pressed", String(isSelected));
+        if (toggle.classList.contains("car-detail-compare")) {
+          toggle.textContent = isSelected ? "In Compare" : "+ Compare";
+        } else {
+          toggle.innerHTML = isSelected ? "&#10003;" : '<span class="compare-glyph" aria-hidden="true"><i></i><i></i></span>';
+        }
+      };
+
+      function syncCompareUI() {
+        selected = readRefList(storageKey);
+        if (!onComparePage) {
+          countEl.textContent = selected.length;
+          bar.classList.toggle("show", selected.length >= 2);
+          goBtn.setAttribute("href", `compare.html?items=${selected.map(encodeURIComponent).join(",")}`);
+        }
+        document.querySelectorAll(".compare-toggle[data-ref]").forEach((t) => {
+          updateCompareButtonVisual(t, t.dataset.ref);
+        });
       }
 
-      const decorateCompareCards = () => {
-        grid.querySelectorAll(".model-card").forEach(card => {
-          if (card.querySelector(".compare-toggle")) return;
-          const href = card.getAttribute("href") || "";
-          const modelId = new URLSearchParams(href.split("?")[1] || "").get("model");
-          if (!modelId) return;
-          const ref = `${brandId}:${modelId}`;
+      const toggleCompareRef = (ref) => {
+        selected = readRefList(storageKey);
+        const idx = selected.indexOf(ref);
+        if (idx > -1) {
+          selected.splice(idx, 1);
+        } else {
+          if (selected.length >= 3) {
+            window.careliteToast?.("You can compare up to 3 models at once.");
+            return false;
+          }
+          selected.push(ref);
+        }
+        localStorage.setItem(storageKey, JSON.stringify(selected));
+        document.dispatchEvent(new CustomEvent("carelite:compare-changed"));
+        return true;
+      };
 
-          const toggle = document.createElement("button");
-          toggle.type = "button";
-          toggle.className = "compare-toggle";
-          toggle.setAttribute("aria-label", "Add to compare");
-          const isSelected = selected.includes(ref);
-          toggle.innerHTML = isSelected ? "&#10003;" : '<span class="compare-glyph" aria-hidden="true"><i></i><i></i></span>';
-          toggle.classList.toggle("active", isSelected);
-          toggle.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const idx = selected.indexOf(ref);
-            if (idx > -1) {
-              selected.splice(idx, 1);
-              toggle.classList.remove("active");
-              toggle.innerHTML = '<span class="compare-glyph" aria-hidden="true"><i></i><i></i></span>';
-            } else {
-              if (selected.length >= 3) {
-                window.careliteToast?.("You can compare up to 3 models at once.");
-                return;
-              }
-              selected.push(ref);
-              toggle.classList.add("active");
-              toggle.innerHTML = "&#10003;";
-            }
-            updateBar();
-          });
-          card.style.position = "relative";
-          card.appendChild(toggle);
+      window.careliteToggleCompare = toggleCompareRef;
+
+      const attachCompareToggle = (parent, ref, isDetail = false) => {
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = isDetail ? "compare-toggle car-detail-compare" : "compare-toggle";
+        toggle.dataset.ref = ref;
+        toggle.setAttribute("aria-label", "Add to compare");
+        updateCompareButtonVisual(toggle, ref);
+        toggle.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleCompareRef(ref);
+        });
+        if (!isDetail) parent.style.position = "relative";
+        parent.appendChild(toggle);
+      };
+
+      const decorateCompareCards = () => {
+        document.querySelectorAll(".model-card").forEach((card) => {
+          if (card.querySelector(".compare-toggle")) return;
+          const ref = refFromHref(card.getAttribute("href"));
+          if (ref && resolveRef(ref)) attachCompareToggle(card, ref);
+        });
+        document.querySelectorAll(".featured-car").forEach((card) => {
+          if (card.querySelector(".compare-toggle")) return;
+          const link = card.querySelector("a[href]");
+          const ref = refFromHref(link && link.getAttribute("href"));
+          if (ref && resolveRef(ref)) attachCompareToggle(card, ref);
         });
       };
 
       decorateCompareCards();
       document.addEventListener("carelite:models-rendered", decorateCompareCards);
+      document.addEventListener("carelite:compare-changed", syncCompareUI);
+
+      const actionRow = getDetailActionRow();
+      if (actionRow) {
+        const ref = refFromHref(window.location.search);
+        if (ref && resolveRef(ref) && !actionRow.querySelector(".compare-toggle")) {
+          attachCompareToggle(actionRow, ref, true);
+        }
+      }
 
       clearBtn.addEventListener("click", () => {
-        selected.length = 0;
         localStorage.removeItem(storageKey);
-        grid.querySelectorAll(".compare-toggle.active").forEach(t => { t.classList.remove("active"); t.innerHTML = '<span class="compare-glyph" aria-hidden="true"><i></i><i></i></span>'; });
-        updateBar();
+        document.dispatchEvent(new CustomEvent("carelite:compare-changed"));
       });
-      updateBar();
+
+      syncCompareUI();
     } catch (err) {
       console.warn("CarElite: compare buttons skipped -", err);
+    }
+  })();
+
+  /* =========================================================
+     SAVED GARAGE — cross-brand drawer accessible from navbar
+     ========================================================= */
+  (function initGarageDrawer() {
+    try {
+      const navLinks = document.querySelector(".nav-links");
+      if (!navLinks || document.getElementById("ce-garage-drawer")) return;
+
+      const favKey = "carelite-favorites";
+      const compareKey = "carelite-compare-selection";
+
+      const li = document.createElement("li");
+      li.className = "ce-garage-nav-item";
+      li.innerHTML = `<button type="button" class="ce-garage-btn" aria-haspopup="dialog" aria-controls="ce-garage-drawer">Garage <span class="ce-garage-count" hidden>0</span></button>`;
+      const searchLi = document.getElementById("ce-search-wrap");
+      if (searchLi) navLinks.insertBefore(li, searchLi);
+      else navLinks.appendChild(li);
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "ce-garage-backdrop";
+      backdrop.id = "ce-garage-backdrop";
+      backdrop.hidden = true;
+
+      const drawer = document.createElement("aside");
+      drawer.className = "ce-garage-drawer";
+      drawer.id = "ce-garage-drawer";
+      drawer.hidden = true;
+      drawer.setAttribute("role", "dialog");
+      drawer.setAttribute("aria-modal", "true");
+      drawer.setAttribute("aria-label", "Saved Garage");
+      drawer.innerHTML = `
+        <div class="ce-garage-head">
+          <div>
+            <span class="eyebrow">Personal Collection</span>
+            <h2>Saved Garage</h2>
+          </div>
+          <button type="button" class="ce-garage-close" aria-label="Close Saved Garage">&times;</button>
+        </div>
+        <div class="ce-garage-body" id="ce-garage-body"></div>
+        <div class="ce-garage-foot" id="ce-garage-foot"></div>
+      `;
+
+      document.body.appendChild(backdrop);
+      document.body.appendChild(drawer);
+
+      const trigger = li.querySelector(".ce-garage-btn");
+      const badge = li.querySelector(".ce-garage-count");
+      const bodyEl = drawer.querySelector("#ce-garage-body");
+      const footEl = drawer.querySelector("#ce-garage-foot");
+      const closeBtn = drawer.querySelector(".ce-garage-close");
+      let openerEl = null;
+
+      const renderGarage = () => {
+        const saved = readRefList(favKey).map(resolveRef).filter(Boolean);
+        const compareList = readRefList(compareKey);
+        badge.textContent = String(saved.length);
+        badge.hidden = saved.length === 0;
+
+        if (!saved.length) {
+          bodyEl.innerHTML = `
+            <div class="ce-garage-empty">
+              <p>Your Saved Garage is empty.</p>
+              <span>Tap the heart on any model or featured car to build your personal shortlist.</span>
+              <a href="index.html#brands" class="btn ce-garage-browse">Explore Brands</a>
+            </div>`;
+          footEl.innerHTML = "";
+          return;
+        }
+
+        bodyEl.innerHTML = saved.map(({ ref, brandId, brand, modelId, car }) => {
+          const hp = (car.specifications || {}).horsepower;
+          const inCompare = compareList.includes(ref);
+          return `
+            <div class="ce-garage-item" data-ref="${ref}">
+              <a href="car.html?brand=${encodeURIComponent(brandId)}&model=${encodeURIComponent(modelId)}" class="ce-garage-thumb">
+                <img src="${car.image}" alt="${brand.name} ${car.name}" loading="lazy">
+              </a>
+              <div class="ce-garage-meta">
+                <span class="ce-garage-brand">${brand.name}${hp ? ` &middot; ${hp} HP` : ""}</span>
+                <a href="car.html?brand=${encodeURIComponent(brandId)}&model=${encodeURIComponent(modelId)}" class="ce-garage-name">${car.name}</a>
+                <div class="ce-garage-actions">
+                  <button type="button" class="ce-garage-compare ${inCompare ? "active" : ""}" data-ref="${ref}">${inCompare ? "In Compare" : "+ Compare"}</button>
+                  <button type="button" class="ce-garage-remove" data-ref="${ref}" aria-label="Remove ${car.name} from Saved Garage">Remove</button>
+                </div>
+              </div>
+            </div>`;
+        }).join("");
+
+        const compareRefs = saved.slice(0, 3).map((item) => item.ref);
+        footEl.innerHTML = `
+          ${compareRefs.length >= 2
+            ? `<a href="compare.html?items=${compareRefs.map(encodeURIComponent).join(",")}" class="btn ce-garage-compare-all">Compare Top ${compareRefs.length}</a>`
+            : `<span class="ce-garage-hint">Save 1 more car to compare side by side</span>`}
+          <button type="button" class="compare-bar-clear ce-garage-clear">Clear Garage</button>
+        `;
+
+        bodyEl.querySelectorAll(".ce-garage-compare").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            window.careliteToggleCompare?.(btn.dataset.ref);
+          });
+        });
+        bodyEl.querySelectorAll(".ce-garage-remove").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const next = readRefList(favKey).filter((ref) => ref !== btn.dataset.ref);
+            localStorage.setItem(favKey, JSON.stringify(next));
+            document.dispatchEvent(new CustomEvent("carelite:favorites-changed"));
+          });
+        });
+        footEl.querySelector(".ce-garage-clear")?.addEventListener("click", () => {
+          localStorage.removeItem(favKey);
+          document.dispatchEvent(new CustomEvent("carelite:favorites-changed"));
+        });
+      };
+
+      const openGarage = () => {
+        openerEl = document.activeElement;
+        renderGarage();
+        backdrop.hidden = false;
+        drawer.hidden = false;
+        requestAnimationFrame(() => {
+          backdrop.classList.add("open");
+          drawer.classList.add("open");
+        });
+        document.body.classList.add("ce-modal-open");
+        closeBtn.focus();
+      };
+
+      const closeGarage = () => {
+        if (drawer.hidden) return;
+        backdrop.classList.remove("open");
+        drawer.classList.remove("open");
+        backdrop.hidden = true;
+        drawer.hidden = true;
+        document.body.classList.remove("ce-modal-open");
+        if (openerEl && typeof openerEl.focus === "function") openerEl.focus();
+      };
+
+      trigger.addEventListener("click", openGarage);
+      closeBtn.addEventListener("click", closeGarage);
+      backdrop.addEventListener("click", closeGarage);
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !drawer.hidden) closeGarage();
+      });
+      document.addEventListener("carelite:favorites-changed", renderGarage);
+      document.addEventListener("carelite:compare-changed", renderGarage);
+
+      renderGarage();
+    } catch (err) {
+      console.warn("CarElite: garage drawer skipped -", err);
     }
   })();
 
